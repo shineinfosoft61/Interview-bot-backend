@@ -1,13 +1,10 @@
 import re
-import docx
-import json
-import random
 
 from PyPDF2 import PdfReader
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .models import Question, Candidate, get_technology_choices
+from .models import Question, Candidate
 from .serializers import QuestionSerializer, TechnologyChoicesSerializer
 from django.db import models
 
@@ -46,11 +43,23 @@ class QuestionListAPIView(APIView):
             elif is_default.lower() == 'false':
                 queryset = queryset.filter(is_default=False)
         
-        # Filter by technologies (multiple values support)
-        technologies = request.query_params.getlist('technologies')
+        # Filter by search term in question text
+        search = request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(text__icontains=search)
+        
+        # Filter by technologies (comma-separated values)
+        technologies = request.query_params.get('technologies')
         if technologies:
-            # Filter questions that contain any of the selected technologies
-            queryset = queryset.filter(technology__in=technologies)
+            # Split comma-separated values and filter for any match (OR logic)
+            tech_list = [tech.strip() for tech in technologies.split(',') if tech.strip()]
+            if tech_list:
+                # Use Q objects to search for any technology in the comma-separated field
+                from django.db.models import Q
+                tech_query = Q()
+                for tech in tech_list:
+                    tech_query |= Q(technology__icontains=tech)
+                queryset = queryset.filter(tech_query)
         
         serializer = QuestionSerializer(queryset, many=True)
         return Response(serializer.data)
