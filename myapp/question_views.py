@@ -4,7 +4,7 @@ from PyPDF2 import PdfReader
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .models import Question, Candidate, QuestionBank, get_technology_choices
+from .models import Question, Candidate, QuestionBank, get_technology_choices, normalize_technology_string
 from .serializers import QuestionSerializer, TechnologyChoicesSerializer, QuestionBankSerializer
 from django.db import models
 
@@ -293,7 +293,26 @@ class TechnologyChoicesView(APIView):
 
 class QuestionBankView(APIView):
     def get(self, request):
-        questions = QuestionBank.objects.all().order_by("-created_at")
+        # Get technology filter from query params
+        technologies_param = request.query_params.get('technologies', '')
+        
+        # Start with base queryset
+        questions = QuestionBank.objects.all()
+        
+        # Apply technology filter if provided
+        if technologies_param:
+            # Normalize and validate technology values
+            technologies = normalize_technology_string(technologies_param)
+            if technologies:
+                # Filter questions that match ANY of the specified technologies
+                questions = questions.filter(technology__in=technologies)
+            
+            # If no valid technologies found but parameter was provided, return empty list
+            if not technologies and technologies_param:
+                return Response([], status=status.HTTP_200_OK)
+        
+        # Order and serialize the results
+        questions = questions.order_by("-created_at")
         serializer = QuestionBankSerializer(questions, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 

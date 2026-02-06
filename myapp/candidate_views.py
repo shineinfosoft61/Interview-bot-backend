@@ -84,8 +84,34 @@ class CandidateView(APIView):
                     - email: Extract email address only (contains @)
                     - phone: Extract phone number only. Look for patterns like "+91 8141081293", "+1234567890", "8141081293". Do NOT extract date ranges or other text. Must be a valid phone number format.
                     - technology: Main technologies from this EXACT list: {', '.join([choice[0] for choice in TECHNOLOGY_CHOICES])}
-                    - experience: Total experience in years (e.g., "1 year", "2 years", "3 years 6 months")
-                    - companies: Array of company work experience ONLY
+                    - experience: Total experience calculated by SUMMING ALL company durations. Format as "X years Y months" (e.g., "1 year 3 months"). 
+                      IMPORTANT: This MUST be calculated by:
+                      1. For each company, calculate months between start_date and end_date (or current date if end_date is "running")
+                      2. Sum all months across all companies
+                      3. Convert total months to years and months (e.g., 20 months = 1 year 8 months)
+                    - companies: Array of company work experience in reverse chronological order (most recent first). Each entry MUST include:
+                      - company_name: Full company name
+                      - start_date: In YYYY-MM format
+                      - end_date: In YYYY-MM format or "running" if currently working there
+                      
+                    EXAMPLE 1 - Currently employed:
+                    Current date: 2025-12-29
+                    [
+                      {{"company_name": "Shine Infosoft", "start_date": "2024-07", "end_date": "running"}},
+                      {{"company_name": "Arkayapps PVT LTD", "start_date": "2022-11", "end_date": "2024-06"}}
+                    ]
+                    Calculation:
+                    - Shine Infosoft: 2024-07 to 2025-12 = 17 months
+                    - Arkayapps: 2022-11 to 2024-06 = 19 months
+                    Total experience: 36 months = 3 years 0 months
+                    
+                    EXAMPLE 2 - Not currently employed:
+                    [
+                      {{"company_name": "Previous Company", "start_date": "2020-01", "end_date": "2023-12"}}
+                    ]
+                    Calculation:
+                    - Previous Company: 2020-01 to 2023-12 = 47 months
+                    Total experience: 47 months = 3 years 11 months
                     
                     CRITICAL INSTRUCTIONS FOR "companies" FIELD:
                     - Look for sections labeled "EXPERIENCE", "WORK EXPERIENCE", "EMPLOYMENT"
@@ -93,7 +119,12 @@ class CandidateView(APIView):
                     - Look for patterns like "Company Name, City — Job Title" or "Company Name — Job Title"
                     - Extract dates that follow "month year - month year" patterns
                     - DO NOT extract sentences, descriptions, or project details as company names
-                    - Each company should have: company_name (actual company), start_date, end_date
+                    - Each company MUST have: company_name (actual company), start_date, end_date
+                    - For date ranges: 
+                      * If only years are given (e.g., 2020-2022), use YYYY format
+                      * If month and year are given, use YYYY-MM format
+                      * If end date is present/current, use "running"
+                      * Ensure no date overlaps between companies
                     
                     VERY IMPORTANT INSTRUCTIONS FOR "technology" FIELD:
                     - Return 1-3 technology values from the provided list
@@ -117,15 +148,29 @@ class CandidateView(APIView):
                         "email": "john@example.com",
                         "phone": "+1234567890",
                         "technology": "python,django",
-                        "experience": "1 year 3 months",
+                        "experience": "1 year 3 months",  // MUST match sum of all company durations
                         "companies": [
+                            // List companies in chronological order (most recent first)
                             {{
                                 "company_name": "Globalia soft LLP",
-                                "start_date": "2023-11",
-                                "end_date": "2025-02"
+                                "start_date": "2023-11",  // YYYY-MM format
+                                "end_date": "2025-02"     // YYYY-MM or "running"
+                            }},
+                            // Add more companies in reverse chronological order
+                            {{
+                                "company_name": "Previous Company Inc.",
+                                "start_date": "2020-05",
+                                "end_date": "2023-10"
                             }}
                         ]
                     }}
+                    
+                    IMPORTANT CALCULATION RULES:
+                    1. For each company, calculate duration in months
+                    2. If end_date is "running", use current date
+                    3. Sum all months from all companies
+                    4. Convert total months to years and months (e.g., 27 months = 2 years 3 months)
+                    5. The "experience" field MUST match this calculated total
                     
                     Resume text:
                     {text}
